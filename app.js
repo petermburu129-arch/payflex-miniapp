@@ -1,13 +1,20 @@
-// ==================== CONFIGURATION ====================
-const SUPABASE_URL = 'https://your-project-id.supabase.co';
-const SUPABASE_ANON_KEY = 'your-anon-key';
+// ==================== YOUR SUPABASE DETAILS - REPLACE THESE! ====================
+const SUPABASE_URL = 'https://htxhqqncxgsowfistzxj.supabase.co/rest/v1/'; // ← CHANGE THIS
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh0eGhxcW5jeGdzb3dmaXN0enhqIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NzM5Mjg5MCwiZXhwIjoyMDkyOTY4ODkwfQ.aPSbrmKQHA8a_rG8zaEP41YvzyYmk0tLZ0MiBux71zk'; // ← CHANGE THIS
+// ================================================================================
+
 const SMARTLINK1 = 'https://omg10.com/4/8629588';
 const SMARTLINK2 = 'https://omg10.com/4/8627792';
-const TELEGRAM_CHANNEL = 'https://t.me/+TCJNKW2sFFc2YWY0';
-const YOUTUBE_CHANNEL = 'https://www.youtube.com/@hummingbirdtvke2255';
 
-// ==================== INITIALIZATION ====================
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Initialize Supabase
+let supabase;
+try {
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    console.log('✅ Supabase initialized');
+} catch(e) {
+    console.error('❌ Supabase init failed:', e);
+}
+
 const tg = window.Telegram?.WebApp;
 if (tg) tg.expand();
 
@@ -17,156 +24,124 @@ let allTasks = [];
 let userCompletedTasks = [];
 let isProcessing = false;
 
-// ==================== ON LOAD ====================
 document.addEventListener('DOMContentLoaded', async () => {
-    console.log('App starting...');
-    await initUser();
-    await loadTasks();
-    await loadDashboard();
+    console.log('🚀 App starting...');
+    console.log('Supabase URL:', SUPABASE_URL);
     
-    // Refresh timer every second for cooldowns
+    await initUser();
+    await loadTasksFromDB();
+    await updateDashboardUI();
+    
     setInterval(updateTaskTimers, 1000);
 });
 
-// ==================== USER INITIALIZATION ====================
+// ==================== INIT USER ====================
 async function initUser() {
     try {
         if (tg && tg.initDataUnsafe?.user) {
             currentUser = tg.initDataUnsafe.user;
+            console.log('📱 Telegram user:', currentUser);
         } else {
-            // Testing fallback
             currentUser = {
-                id: Date.now(),
-                username: 'test_user_' + Math.random().toString(36).substring(2, 6),
-                first_name: 'Test User'
+                id: Math.floor(Math.random() * 999999),
+                username: 'test_user',
+                first_name: 'Test'
             };
+            console.log('🧪 Test user:', currentUser);
         }
         
         document.getElementById('userInfo').textContent = `Welcome, ${currentUser.first_name}!`;
         
-        // Check if user exists in database
-        const { data: existing } = await supabase
+        // Check if user exists
+        console.log('🔍 Checking if user exists...');
+        const { data: existing, error: userError } = await supabase
             .from('users')
             .select('*')
             .eq('telegram_id', currentUser.id)
             .single();
         
+        if (userError) {
+            console.log('User query error (may be normal if new):', userError.message);
+        }
+        
         if (!existing) {
-            // Create new user
+            console.log('👤 Creating new user...');
             const refCode = 'PAYFLEX' + Math.random().toString(36).substring(2, 8).toUpperCase();
-            await supabase.from('users').insert({
-                telegram_id: currentUser.id,
-                username: currentUser.username || '',
-                first_name: currentUser.first_name || 'User',
-                referral_code: refCode,
-                balance: 0.00
-            });
             
-            // Check for referral
-            await checkAndProcessReferral();
-        }
-        
-        // Load user data
-        await refreshUserData();
-        
-    } catch (error) {
-        console.error('Init error:', error);
-        showToast('Error loading user data');
-    }
-}
-
-async function refreshUserData() {
-    const { data } = await supabase
-        .from('users')
-        .select('*')
-        .eq('telegram_id', currentUser.id)
-        .single();
-    
-    if (data) {
-        userData = data;
-        
-        // Reset ads counter if new day
-        if (userData.last_ad_watch) {
-            const lastWatch = new Date(userData.last_ad_watch);
-            const today = new Date();
-            if (lastWatch.getDate() !== today.getDate() || 
-                lastWatch.getMonth() !== today.getMonth() ||
-                lastWatch.getFullYear() !== today.getFullYear()) {
-                await supabase.from('users')
-                    .update({ ads_watched_today: 0 })
-                    .eq('id', userData.id);
-                userData.ads_watched_today = 0;
+            const { error: insertError } = await supabase
+                .from('users')
+                .insert({
+                    telegram_id: currentUser.id,
+                    username: currentUser.username || '',
+                    first_name: currentUser.first_name || 'User',
+                    referral_code: refCode,
+                    balance: 0.00,
+                    total_ads_watched: 0,
+                    ads_watched_today: 0
+                });
+            
+            if (insertError) {
+                console.error('❌ Failed to create user:', insertError);
+            } else {
+                console.log('✅ User created');
             }
+        } else {
+            console.log('✅ User exists:', existing.first_name);
         }
-    }
-}
-
-async function checkAndProcessReferral() {
-    try {
-        // Get referral code from URL if present
-        const urlParams = new URLSearchParams(window.location.search);
-        const refCode = urlParams.get('ref') || urlParams.get('start');
         
-        if (!refCode) return;
-        
-        const { data: refUser } = await supabase
+        // Load fresh user data
+        const { data: freshUser } = await supabase
             .from('users')
             .select('*')
-            .eq('referral_code', refCode)
+            .eq('telegram_id', currentUser.id)
             .single();
         
-        if (refUser && refUser.telegram_id !== currentUser.id) {
-            const { data: user } = await supabase
-                .from('users')
-                .select('id')
-                .eq('telegram_id', currentUser.id)
-                .single();
-            
-            // Check if already referred
-            const { data: existingRef } = await supabase
-                .from('referrals')
-                .select('*')
-                .eq('referred_id', user.id)
-                .single();
-            
-            if (!existingRef) {
-                await supabase.from('referrals').insert({
-                    referrer_id: refUser.id,
-                    referred_id: user.id,
-                    reward: 0.50
-                });
-                
-                await supabase.rpc('add_balance', {
-                    user_id: refUser.id,
-                    amount: 0.50
-                });
-                
-                if (tg) {
-                    tg.showPopup({
-                        title: 'Welcome! 🎉',
-                        message: 'You were referred! You both earned $0.50!',
-                        buttons: [{type: 'ok'}]
-                    });
-                }
-            }
+        if (freshUser) {
+            userData = freshUser;
+            console.log('💰 Balance:', userData.balance);
         }
+        
     } catch (error) {
-        console.log('Referral check:', error);
+        console.error('❌ Init user error:', error);
+        document.getElementById('userInfo').textContent = 'Error loading user';
     }
 }
 
 // ==================== LOAD TASKS ====================
-async function loadTasks() {
+async function loadTasksFromDB() {
+    console.log('📋 Loading tasks...');
+    
     try {
-        const { data: tasks } = await supabase
+        const { data: tasks, error } = await supabase
             .from('tasks')
-            .select('*')
-            .order('title');
+            .select('*');
         
-        if (tasks && tasks.length > 0) {
-            allTasks = tasks;
+        if (error) {
+            console.error('❌ Tasks query error:', error);
+            document.getElementById('tasksList').innerHTML = 
+                `<div style="color:red;padding:20px;text-align:center;">
+                    Error loading tasks: ${error.message}
+                    <br><br>
+                    <small>Make sure tasks table exists in Supabase</small>
+                </div>`;
+            return;
         }
         
+        if (!tasks || tasks.length === 0) {
+            console.warn('⚠️ No tasks found!');
+            document.getElementById('tasksList').innerHTML = 
+                `<div style="color:orange;padding:20px;text-align:center;">
+                    No tasks found in database!
+                    <br><br>
+                    <small>Run the SQL INSERT query in Supabase to add tasks</small>
+                </div>`;
+            return;
+        }
+        
+        console.log(`✅ Loaded ${tasks.length} tasks`);
+        allTasks = tasks;
+        
+        // Load completed tasks
         if (userData) {
             const { data: completed } = await supabase
                 .from('user_tasks')
@@ -174,11 +149,17 @@ async function loadTasks() {
                 .eq('user_id', userData.id);
             
             userCompletedTasks = completed || [];
+            console.log(`✅ Loaded ${userCompletedTasks.length} completed tasks`);
         }
         
         displayTasks();
+        
     } catch (error) {
-        console.error('Load tasks error:', error);
+        console.error('❌ Load tasks error:', error);
+        document.getElementById('tasksList').innerHTML = 
+            `<div style="color:red;padding:20px;text-align:center;">
+                Error: ${error.message}
+            </div>`;
     }
 }
 
@@ -187,7 +168,7 @@ function displayTasks() {
     const container = document.getElementById('tasksList');
     
     if (!allTasks || allTasks.length === 0) {
-        container.innerHTML = '<div style="text-align:center;padding:20px;color:#666;">No tasks available</div>';
+        container.innerHTML = '<div style="text-align:center;padding:20px;">No tasks to display</div>';
         return;
     }
     
@@ -207,61 +188,42 @@ function displayTasks() {
                 <div class="task-info">
                     <div class="task-title">${task.title}</div>
                     <div class="task-reward">+$${parseFloat(task.reward).toFixed(2)}</div>
-                    ${completed && timeLeft > 0 ? `<div class="task-timer">Available in ${formatTime(timeLeft)}</div>` : ''}
+                    ${completed && timeLeft > 0 ? `<div class="task-timer">Resets in ${formatTime(timeLeft)}</div>` : ''}
                 </div>
                 ${buttonHtml}
             </div>
         `;
     }).join('');
+    
+    console.log('🎨 Tasks displayed:', allTasks.length);
 }
 
+// ==================== UPDATE TIMERS ====================
 function updateTaskTimers() {
-    if (!allTasks || allTasks.length === 0) return;
+    if (!allTasks.length) return;
     
-    const container = document.getElementById('tasksList');
-    const cards = container.querySelectorAll('.task-card');
-    
+    const cards = document.querySelectorAll('.task-card');
     cards.forEach((card, index) => {
-        if (index < allTasks.length) {
-            const task = allTasks[index];
-            const completed = userCompletedTasks.find(t => t.task_id === task.id);
-            const timeLeft = getTimeLeft(completed);
-            
-            const btn = card.querySelector('.task-btn');
-            const timer = card.querySelector('.task-timer');
-            
-            if (!completed || timeLeft <= 0) {
-                if (btn && btn.classList.contains('cooldown')) {
-                    btn.className = 'task-btn available';
-                    btn.textContent = '▶ Do Task';
-                    btn.onclick = () => doTask(task.id);
-                }
-                if (timer) timer.remove();
-            } else {
-                if (btn) {
-                    btn.className = 'task-btn cooldown';
-                    btn.textContent = '⏳ ' + formatTime(timeLeft);
-                }
+        if (index >= allTasks.length) return;
+        
+        const task = allTasks[index];
+        const completed = userCompletedTasks.find(t => t.task_id === task.id);
+        const timeLeft = getTimeLeft(completed);
+        const btn = card.querySelector('.task-btn');
+        
+        if (!btn) return;
+        
+        if (!completed || timeLeft <= 0) {
+            if (btn.classList.contains('cooldown')) {
+                btn.className = 'task-btn available';
+                btn.textContent = '▶ Do Task';
+                btn.onclick = () => doTask(task.id);
             }
+        } else {
+            btn.className = 'task-btn cooldown';
+            btn.textContent = '⏳ ' + formatTime(timeLeft);
         }
     });
-}
-
-function getTimeLeft(completedTask) {
-    if (!completedTask) return 0;
-    
-    const completedAt = new Date(completedTask.completed_at);
-    const nextAvailable = new Date(completedAt.getTime() + 24 * 60 * 60 * 1000);
-    const now = new Date();
-    return Math.max(0, nextAvailable - now);
-}
-
-function formatTime(ms) {
-    if (ms <= 0) return 'Available';
-    const hours = Math.floor(ms / (1000 * 60 * 60));
-    const minutes = Math.floor((ms % (1000 * 60 * 60)) / (1000 * 60));
-    const seconds = Math.floor((ms % (1000 * 60)) / 1000);
-    return `${hours}h ${minutes}m ${seconds}s`;
 }
 
 // ==================== DO TASK ====================
@@ -271,58 +233,52 @@ async function doTask(taskId) {
     
     try {
         const task = allTasks.find(t => t.id === taskId);
-        if (!task) return;
-        
-        // Anti-spam check
-        const { data: recent } = await supabase
-            .from('user_tasks')
-            .select('*')
-            .eq('user_id', userData.id)
-            .eq('task_id', taskId)
-            .order('completed_at', { ascending: false })
-            .limit(1);
-        
-        if (recent && recent.length > 0) {
-            const timeLeft = getTimeLeft(recent[0]);
-            if (timeLeft > 0) {
-                showToast('⏰ Task on cooldown. Please wait.');
-                isProcessing = false;
-                return;
-            }
+        if (!task) {
+            showToast('Task not found');
+            isProcessing = false;
+            return;
         }
         
-        // Record completion
-        await supabase.from('user_tasks').insert({
-            user_id: userData.id,
-            task_id: taskId
-        });
+        console.log('📝 Doing task:', task.title);
         
-        // Add reward
-        await supabase.rpc('add_balance', {
+        // Record completion
+        const { error: insertError } = await supabase
+            .from('user_tasks')
+            .insert({
+                user_id: userData.id,
+                task_id: taskId
+            });
+        
+        if (insertError) {
+            console.error('Insert error:', insertError);
+            showToast('Error completing task');
+            isProcessing = false;
+            return;
+        }
+        
+        // Add balance
+        const { error: balanceError } = await supabase.rpc('add_balance', {
             user_id: userData.id,
             amount: task.reward
         });
         
-        // Determine which link to open
-        let linkToOpen = task.link;
+        if (balanceError) console.error('Balance error:', balanceError);
         
         // Open link
         if (tg) {
-            tg.openLink(linkToOpen);
+            tg.openLink(task.link);
         } else {
-            window.open(linkToOpen, '_blank');
+            window.open(task.link, '_blank');
         }
         
-        showToast(`✅ Task completed! +$${parseFloat(task.reward).toFixed(2)}`);
+        showToast(`✅ +$${parseFloat(task.reward).toFixed(2)}`);
         
-        // Refresh data
-        await refreshUserData();
-        await loadTasks();
-        await updateDashboard();
+        // Refresh
+        await refreshAll();
         
     } catch (error) {
         console.error('Task error:', error);
-        showToast('❌ Error completing task');
+        showToast('Error');
     }
     
     isProcessing = false;
@@ -334,25 +290,15 @@ async function watchAd() {
     isProcessing = true;
     
     try {
-        // Check daily limit
         const adsToday = userData.ads_watched_today || 0;
+        
         if (adsToday >= 10) {
-            showToast('📺 Daily limit reached! 10/10 ads watched');
+            showToast('📺 Daily limit reached (10/10)');
             isProcessing = false;
             return;
         }
         
-        // Anti-spam: 30 second cooldown
-        if (userData.last_ad_watch) {
-            const secondsSince = (new Date() - new Date(userData.last_ad_watch)) / 1000;
-            if (secondsSince < 30) {
-                showToast(`⏳ Wait ${Math.ceil(30 - secondsSince)}s before next ad`);
-                isProcessing = false;
-                return;
-            }
-        }
-        
-        // Update user
+        // Update ads count
         await supabase.from('users')
             .update({
                 total_ads_watched: (userData.total_ads_watched || 0) + 1,
@@ -374,38 +320,26 @@ async function watchAd() {
             window.open(SMARTLINK2, '_blank');
         }
         
-        const remaining = 9 - adsToday;
-        showToast(`📺 Ad watched! +$0.05 | ${remaining} ads left today`);
+        showToast(`📺 +$0.05 | ${9 - adsToday} ads left`);
         
-        await refreshUserData();
-        await updateDashboard();
+        await refreshAll();
         
     } catch (error) {
         console.error('Ad error:', error);
-        showToast('❌ Error watching ad');
+        showToast('Error watching ad');
     }
     
     isProcessing = false;
 }
 
-// ==================== DASHBOARD ====================
-async function loadDashboard() {
-    await refreshUserData();
-    await updateDashboard();
-}
-
-async function updateDashboard() {
+// ==================== UPDATE DASHBOARD ====================
+async function updateDashboardUI() {
     if (!userData) return;
     
-    // Balance
-    document.getElementById('balance').textContent = 
-        '$' + parseFloat(userData.balance || 0).toFixed(2);
+    document.getElementById('balance').textContent = '$' + parseFloat(userData.balance || 0).toFixed(2);
+    document.getElementById('adsWatched').textContent = (userData.ads_watched_today || 0) + '/10';
     
-    // Ads watched today
-    document.getElementById('adsWatched').textContent = 
-        (userData.ads_watched_today || 0) + '/10';
-    
-    // Referrals count
+    // Count referrals
     const { count } = await supabase
         .from('referrals')
         .select('*', { count: 'exact' })
@@ -413,24 +347,20 @@ async function updateDashboard() {
     
     document.getElementById('referrals').textContent = count || 0;
     
-    // Progress bar
-    const tasksDone = userCompletedTasks.filter(ut => {
-        const timeLeft = getTimeLeft(ut);
-        return timeLeft > 0;
-    }).length;
-    
-    const totalPossible = 15 + 10; // 15 tasks + 10 ads
-    const progress = Math.min(100, ((tasksDone + (userData.ads_watched_today || 0)) / totalPossible) * 100);
+    // Progress
+    const tasksDone = userCompletedTasks.filter(ut => getTimeLeft(ut) > 0).length;
+    const total = 15 + 10;
+    const progress = Math.min(100, ((tasksDone + (userData.ads_watched_today || 0)) / total) * 100);
     
     document.getElementById('progressFill').style.width = progress + '%';
     document.getElementById('progressText').textContent = 
-        `${tasksDone + (userData.ads_watched_today || 0)}/${totalPossible} Completed`;
+        `${tasksDone + (userData.ads_watched_today || 0)}/${total} Completed`;
 }
 
 // ==================== WITHDRAWAL ====================
 function showWithdrawal() {
     if (parseFloat(userData.balance || 0) < 5) {
-        showToast('💰 Minimum withdrawal is $5.00');
+        showToast('💰 Minimum withdrawal: $5.00');
         return;
     }
     document.getElementById('withdrawalOverlay').classList.add('active');
@@ -441,25 +371,10 @@ async function submitWithdrawal() {
     const method = document.getElementById('paymentMethod').value;
     const details = document.getElementById('accountDetails').value;
     
-    if (!amount || amount < 5) {
-        showToast('❌ Minimum withdrawal is $5.00');
-        return;
-    }
-    
-    if (amount > parseFloat(userData.balance || 0)) {
-        showToast('❌ Insufficient balance');
-        return;
-    }
-    
-    if (!method) {
-        showToast('❌ Select payment method');
-        return;
-    }
-    
-    if (!details) {
-        showToast('❌ Enter account details');
-        return;
-    }
+    if (!amount || amount < 5) { showToast('Min $5.00'); return; }
+    if (amount > parseFloat(userData.balance || 0)) { showToast('Insufficient balance'); return; }
+    if (!method) { showToast('Select method'); return; }
+    if (!details) { showToast('Enter details'); return; }
     
     try {
         await supabase.from('withdrawals').insert({
@@ -470,62 +385,46 @@ async function submitWithdrawal() {
             status: 'pending'
         });
         
-        await supabase.rpc('add_balance', {
-            user_id: userData.id,
-            amount: -amount
-        });
+        await supabase.rpc('add_balance', { user_id: userData.id, amount: -amount });
         
         closeModal('withdrawalOverlay');
-        showToast('✅ Withdrawal submitted! Processing in 24-48h');
-        
-        await refreshUserData();
-        await updateDashboard();
-        
-        // Clear form
-        document.getElementById('withdrawAmount').value = '';
-        document.getElementById('paymentMethod').value = '';
-        document.getElementById('accountDetails').value = '';
+        showToast('✅ Withdrawal submitted!');
+        await refreshAll();
         
     } catch (error) {
-        console.error('Withdrawal error:', error);
-        showToast('❌ Error submitting withdrawal');
+        console.error(error);
+        showToast('Error');
     }
 }
 
 // ==================== INVITE ====================
 function showInvite() {
-    const link = `https://t.me/PayFlex01Bot?start=${userData.referral_code}`;
-    document.getElementById('referralLink').value = link;
+    if (userData?.referral_code) {
+        document.getElementById('referralLink').value = 
+            `https://t.me/PayFlex01Bot?start=${userData.referral_code}`;
+    }
     document.getElementById('inviteOverlay').classList.add('active');
-    loadReferralList();
-}
-
-async function loadReferralList() {
-    const { data } = await supabase
-        .from('referrals')
+    
+    supabase.from('referrals')
         .select('*')
         .eq('referrer_id', userData.id)
-        .order('created_at', { ascending: false });
-    
-    const container = document.getElementById('referralList');
-    
-    if (data && data.length > 0) {
-        container.innerHTML = data.map(ref => `
-            <div class="ref-item">
-                <span class="ref-name">👤 User</span>
-                <span class="ref-reward">+$${parseFloat(ref.reward).toFixed(2)}</span>
-            </div>
-        `).join('');
-    } else {
-        container.innerHTML = '<p style="color:#666;text-align:center;">No referrals yet. Share your link!</p>';
-    }
+        .then(({ data }) => {
+            const container = document.getElementById('referralList');
+            if (data?.length) {
+                container.innerHTML = data.map(r => 
+                    `<div class="ref-item">
+                        <span>👤 User</span>
+                        <span class="ref-reward">+$${r.reward}</span>
+                    </div>`
+                ).join('');
+            }
+        });
 }
 
 function copyLink() {
-    const input = document.getElementById('referralLink');
-    input.select();
+    document.getElementById('referralLink').select();
     document.execCommand('copy');
-    showToast('📋 Link copied!');
+    showToast('📋 Copied!');
 }
 
 // ==================== HISTORY ====================
@@ -539,34 +438,28 @@ async function showWithdrawals() {
         .order('created_at', { ascending: false });
     
     const container = document.getElementById('historyList');
-    
-    if (data && data.length > 0) {
+    if (data?.length) {
         container.innerHTML = data.map(w => `
             <div class="history-item">
-                <div class="history-amount">$${parseFloat(w.amount).toFixed(2)}</div>
-                <div class="history-method">via ${w.method}</div>
-                <div class="history-date">${new Date(w.created_at).toLocaleDateString()}</div>
+                <div class="history-amount">$${w.amount}</div>
+                <div class="history-method">${w.method}</div>
                 <span class="history-status status-${w.status}">${w.status}</span>
             </div>
         `).join('');
-    } else {
-        container.innerHTML = '<p style="color:#666;text-align:center;">No withdrawal history</p>';
     }
 }
 
-// ==================== MORE ====================
+// ==================== HELPERS ====================
 function showMore() {
     document.getElementById('moreOverlay').classList.add('active');
 }
 
-// ==================== NAVIGATION ====================
 function showHome() {
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-    document.querySelector('.nav-btn').classList.add('active');
+    document.querySelectorAll('.nav-btn')[0].classList.add('active');
     document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('active'));
 }
 
-// ==================== HELPERS ====================
 function closeModal(id) {
     document.getElementById(id).classList.remove('active');
 }
@@ -576,4 +469,29 @@ function showToast(message) {
     toast.textContent = message;
     toast.classList.add('show');
     setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+function getTimeLeft(completedTask) {
+    if (!completedTask) return 0;
+    const next = new Date(completedTask.completed_at).getTime() + 24*60*60*1000;
+    return Math.max(0, next - Date.now());
+}
+
+function formatTime(ms) {
+    if (ms <= 0) return 'Available';
+    const h = Math.floor(ms / 3600000);
+    const m = Math.floor((ms % 3600000) / 60000);
+    const s = Math.floor((ms % 60000) / 1000);
+    return `${h}h ${m}m ${s}s`;
+}
+
+async function refreshAll() {
+    const { data } = await supabase.from('users').select('*').eq('telegram_id', currentUser.id).single();
+    if (data) userData = data;
+    
+    const { data: completed } = await supabase.from('user_tasks').select('*').eq('user_id', userData.id);
+    userCompletedTasks = completed || [];
+    
+    displayTasks();
+    await updateDashboardUI();
 }
