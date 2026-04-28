@@ -10,148 +10,154 @@
 </head>
 <body>
     <div class="app-container">
-        <!-- Header -->
         <div class="header">
             <h1>💎 PayFlex</h1>
-            <div class="user-info" id="userInfo"></div>
+            <div class="user-info" id="userInfo">Loading...</div>
         </div>
 
-        <!-- Main Content -->
         <div class="main-content" id="mainContent">
-            <!-- Dashboard -->
-            <div class="dashboard" id="dashboard">
-                <div class="balance-card">
-                    <div class="balance-label">Available Balance</div>
-                    <div class="balance-amount" id="balance">$0.00</div>
-                </div>
-                
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon">📺</div>
-                        <div class="stat-value" id="adsWatched">0</div>
-                        <div class="stat-label">Ads Watched</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-icon">👥</div>
-                        <div class="stat-value" id="referrals">0</div>
-                        <div class="stat-label">Referrals</div>
-                    </div>
-                </div>
+            <!-- Balance Card -->
+            <div class="balance-card">
+                <div class="balance-label">💰 Available Balance</div>
+                <div class="balance-amount" id="balance">$0.00</div>
+            </div>
 
-                <div class="progress-section">
-                    <div class="progress-label">Daily Progress</div>
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="progressFill"></div>
-                    </div>
-                    <div class="progress-text" id="progressText">0/25</div>
+            <!-- Stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">📺</div>
+                    <div class="stat-value" id="adsWatched">0</div>
+                    <div class="stat-label">Ads Watched Today</div>
                 </div>
+                <div class="stat-card">
+                    <div class="stat-icon">👥</div>
+                    <div class="stat-value" id="referrals">0</div>
+                    <div class="stat-label">Referrals</div>
+                </div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="progress-section">
+                <div class="progress-label">📊 Daily Progress</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                <div class="progress-text" id="progressText">0/25 Tasks Completed</div>
             </div>
 
             <!-- Quick Actions -->
             <div class="quick-actions">
-                <button class="action-btn watch-ad-btn" onclick="watchAd()">
-                    <span>📺</span> Watch Ad (+$0.05)
+                <button class="action-btn watch-ad-btn" id="watchAdBtn" onclick="watchAd()">
+                    📺 Watch Ad (+$0.05)
                 </button>
                 <button class="action-btn withdraw-btn" onclick="showWithdrawal()">
-                    <span>💳</span> Withdraw
+                    💳 Withdraw
                 </button>
             </div>
 
             <!-- Daily Tasks -->
             <div class="tasks-section">
-                <h2>Daily Tasks</h2>
-                <div class="tasks-list" id="tasksList"></div>
+                <h2>📋 Daily Tasks (Earn $0.10 each)</h2>
+                <div class="tasks-note">⏰ Each task resets after 24 hours</div>
+                <div class="tasks-list" id="tasksList">
+                    <div style="text-align:center;padding:20px;color:#666;">Loading tasks...</div>
+                </div>
             </div>
         </div>
 
         <!-- Bottom Navigation -->
         <div class="bottom-nav">
-            <button class="nav-btn active" onclick="showPage('home')">🏠 Home</button>
-            <button class="nav-btn" onclick="showPage('invite')">📨 Invite</button>
-            <button class="nav-btn" onclick="showPage('history')">📊 History</button>
-            <button class="nav-btn" onclick="showPage('more')">⋯ More</button>
-        </div>
-
-        <!-- Modals -->
-        <div class="modal" id="withdrawalModal">
-            <div class="modal-content">
-                <h2>Withdraw Funds</h2>
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label>Amount (Min: $5.00)</label>
-                        <input type="number" id="withdrawAmount" min="5" step="0.01" placeholder="Enter amount">
-                    </div>
-                    <div class="form-group">
-                        <label>Payment Method</label>
-                        <select id="paymentMethod">
-                            <option value="">Select method</option>
-                            <option value="mpesa">M-Pesa</option>
-                            <option value="paypal">PayPal</option>
-                            <option value="paxum">Paxum</option>
-                            <option value="pioneer">Pioneer</option>
-                            <option value="binance">Binance</option>
-                            <option value="webmoney">WebMoney</option>
-                        </select>
-                    </div>
-                    <div class="form-group" id="accountDetailsGroup" style="display:none;">
-                        <label id="accountDetailsLabel">Account Details</label>
-                        <input type="text" id="accountDetails" placeholder="Enter your account details">
-                    </div>
-                    <button class="submit-btn" onclick="submitWithdrawal()">Submit Request</button>
-                    <button class="cancel-btn" onclick="closeModal()">Cancel</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="modal" id="inviteModal">
-            <div class="modal-content">
-                <h2>Invite Friends</h2>
-                <div class="modal-body">
-                    <p>Share your referral link and earn $0.50 per referral!</p>
-                    <div class="referral-link-box">
-                        <input type="text" id="referralLink" readonly>
-                        <button onclick="copyReferralLink()">Copy</button>
-                    </div>
-                    <div class="referral-stats">
-                        <h3>Your Referrals</h3>
-                        <div id="referralList"></div>
-                    </div>
-                    <button class="cancel-btn" onclick="closeModal()">Close</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="modal" id="historyModal">
-            <div class="modal-content">
-                <h2>Transaction History</h2>
-                <div class="modal-body">
-                    <div id="historyList"></div>
-                    <button class="cancel-btn" onclick="closeModal()">Close</button>
-                </div>
-            </div>
-        </div>
-
-        <div class="modal" id="moreModal">
-            <div class="modal-content">
-                <h2>More Options</h2>
-                <div class="modal-body">
-                    <button class="menu-item" onclick="window.open('https://t.me/+TCJNKW2sFFc2YWY0', '_blank')">
-                        📢 Join Telegram Channel
-                    </button>
-                    <button class="menu-item" onclick="window.open('https://www.youtube.com/@hummingbirdtvke2255', '_blank')">
-                        ▶️ Subscribe YouTube
-                    </button>
-                    <button class="menu-item" onclick="showPage('invite')">
-                        👥 Invite Friends
-                    </button>
-                    <button class="menu-item" onclick="alert('Contact @PayFlex01Bot support')">
-                        📞 Support
-                    </button>
-                    <button class="cancel-btn" onclick="closeModal()">Close</button>
-                </div>
-            </div>
+            <button class="nav-btn active" onclick="showHome()">🏠 Home</button>
+            <button class="nav-btn" onclick="showInvite()">📨 Invite</button>
+            <button class="nav-btn" onclick="showWithdrawals()">💳 History</button>
+            <button class="nav-btn" onclick="showMore()">⋯ More</button>
         </div>
     </div>
+
+    <!-- Withdrawal Modal -->
+    <div class="modal-overlay" id="withdrawalOverlay" onclick="closeModal('withdrawalOverlay')">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3>💳 Withdraw Funds</h3>
+            <p style="color:#666;font-size:14px;">Minimum withdrawal: $5.00</p>
+            
+            <label>Amount ($)</label>
+            <input type="number" id="withdrawAmount" min="5" step="0.01" placeholder="5.00">
+            
+            <label>Payment Method</label>
+            <select id="paymentMethod">
+                <option value="">Select method</option>
+                <option value="M-Pesa">M-Pesa</option>
+                <option value="PayPal">PayPal</option>
+                <option value="Paxum">Paxum</option>
+                <option value="Pioneer">Pioneer</option>
+                <option value="Binance">Binance</option>
+                <option value="WebMoney">WebMoney</option>
+            </select>
+            
+            <label>Account Details</label>
+            <input type="text" id="accountDetails" placeholder="Enter your account number/email">
+            
+            <button class="modal-submit-btn" onclick="submitWithdrawal()">Submit Request</button>
+            <button class="modal-close-btn" onclick="closeModal('withdrawalOverlay')">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Invite Modal -->
+    <div class="modal-overlay" id="inviteOverlay" onclick="closeModal('inviteOverlay')">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3>📨 Invite Friends</h3>
+            <p style="color:#28a745;font-weight:bold;">Earn $0.50 per referral!</p>
+            
+            <label>Your Referral Link</label>
+            <div class="copy-box">
+                <input type="text" id="referralLink" readonly>
+                <button onclick="copyLink()">📋 Copy</button>
+            </div>
+            
+            <h4>Your Referrals:</h4>
+            <div id="referralList" style="max-height:200px;overflow-y:auto;">
+                <p style="color:#666;">No referrals yet</p>
+            </div>
+            
+            <button class="modal-close-btn" onclick="closeModal('inviteOverlay')">Close</button>
+        </div>
+    </div>
+
+    <!-- History Modal -->
+    <div class="modal-overlay" id="historyOverlay" onclick="closeModal('historyOverlay')">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3>📊 Withdrawal History</h3>
+            <div id="historyList" style="max-height:300px;overflow-y:auto;">
+                <p style="color:#666;">No withdrawals yet</p>
+            </div>
+            <button class="modal-close-btn" onclick="closeModal('historyOverlay')">Close</button>
+        </div>
+    </div>
+
+    <!-- More Modal -->
+    <div class="modal-overlay" id="moreOverlay" onclick="closeModal('moreOverlay')">
+        <div class="modal-box" onclick="event.stopPropagation()">
+            <h3>⋯ More Options</h3>
+            
+            <button class="more-btn" onclick="window.open('https://t.me/+TCJNKW2sFFc2YWY0', '_blank')">
+                📢 Join Telegram Channel
+            </button>
+            <button class="more-btn" onclick="window.open('https://www.youtube.com/@hummingbirdtvke2255', '_blank')">
+                ▶️ Subscribe YouTube
+            </button>
+            <button class="more-btn" onclick="closeModal('moreOverlay');showInvite();">
+                👥 Invite Friends ($0.50 each)
+            </button>
+            <button class="more-btn" onclick="alert('Contact @PayFlex01Bot for support')">
+                📞 Support
+            </button>
+            
+            <button class="modal-close-btn" onclick="closeModal('moreOverlay')">Close</button>
+        </div>
+    </div>
+
+    <!-- Toast Message -->
+    <div class="toast" id="toast"></div>
 
     <script src="app.js"></script>
 </body>
